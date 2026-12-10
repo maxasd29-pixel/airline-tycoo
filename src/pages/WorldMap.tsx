@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import maplibregl, { type GeoJSONSource, type Map as MLMap, type StyleSpecification } from 'maplibre-gl';
+import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import { useGame } from '../state/GameContext';
 import { airport, airportLabel, loadAirfieldsInView, networkAirports, searchLocal } from '../lib/airports';
 import { greatCirclePath, bearing, interpolate } from '../engine/geo';
@@ -24,24 +24,17 @@ const LAYER_LABEL: Record<Layer, string> = {
   competition: 'Competition overlay',
 };
 
-function baseStyle(): StyleSpecification {
+/**
+ * Background map: OpenFreeMap (free, no API key, no registration).
+ * Dark theme uses the "dark" style, light theme uses "positron".
+ */
+function baseStyleUrl(): string {
   const light = document.documentElement.dataset.theme === 'light';
-  const flavour = light ? 'light_all' : 'dark_all';
-  return {
-    version: 8,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-    sources: {
-      base: {
-        type: 'raster',
-        tiles: ['a', 'b', 'c', 'd'].map((s) => `https://${s}.basemaps.cartocdn.com/${flavour}/{z}/{x}/{y}.png`),
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a> · Airports: OurAirports-derived data + supplied commercial list',
-      },
-    },
-    layers: [{ id: 'base', type: 'raster', source: 'base' }],
-  };
+  return `https://tiles.openfreemap.org/styles/${light ? 'positron' : 'dark'}`;
 }
+
+const MAP_ATTRIBUTION =
+  '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Airports: OurAirports-derived data + supplied commercial list';
 
 const empty = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
 const TIER_COLOR = ['#64748b', '#64748b', '#94a3b8', '#7dd3fc', '#38bdf8', '#a78bfa', '#f472b6'];
@@ -65,10 +58,10 @@ export default function WorldMap() {
     const home = airport(g.airline?.hq_airport_id);
     const map = new maplibregl.Map({
       container: el.current,
-      style: baseStyle(),
+      style: baseStyleUrl(),
       center: home ? [home.lon, home.lat] : [0, 25],
       zoom: home ? 4.2 : 1.6,
-      attributionControl: { compact: true },
+      attributionControl: { compact: true, customAttribution: MAP_ATTRIBUTION },
       renderWorldCopies: true,
     });
     mapRef.current = map;
@@ -95,7 +88,7 @@ export default function WorldMap() {
       map.addLayer({ id: 'ap-clusters', type: 'circle', source: 'airports', filter: ['has', 'point_count'],
         paint: { 'circle-color': '#1e3a5f', 'circle-stroke-color': '#38bdf8', 'circle-stroke-width': 1, 'circle-radius': ['step', ['get', 'point_count'], 11, 30, 15, 150, 20] } });
       map.addLayer({ id: 'ap-cluster-count', type: 'symbol', source: 'airports', filter: ['has', 'point_count'],
-        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 11, 'text-font': ['Open Sans Semibold'] }, paint: { 'text-color': '#e2e8f0' } });
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#e2e8f0' } });
       map.addLayer({ id: 'competition', type: 'circle', source: 'airports', filter: ['all', ['!', ['has', 'point_count']], ['>', ['get', 'comp'], 0]], layout: { visibility: 'none' },
         paint: { 'circle-radius': ['+', 8, ['*', 4, ['get', 'comp']]], 'circle-color': ['step', ['get', 'comp'], '#22c55e', 2, '#f59e0b', 3, '#ef4444'], 'circle-opacity': 0.25 } });
       map.addLayer({ id: 'ap-points', type: 'circle', source: 'airports', filter: ['!', ['has', 'point_count']],
@@ -105,7 +98,7 @@ export default function WorldMap() {
           'circle-stroke-color': ['case', ['get', 'hq'], '#ffffff', 'rgba(0,0,0,0.5)'], 'circle-stroke-width': ['case', ['get', 'hq'], 2.5, 0.8],
         } });
       map.addLayer({ id: 'ap-labels', type: 'symbol', source: 'airports', filter: ['!', ['has', 'point_count']],
-        layout: { 'text-field': ['get', 'code'], 'text-size': 10, 'text-offset': [0, 1.1], 'text-font': ['Open Sans Semibold'], 'text-optional': true,
+        layout: { 'text-field': ['get', 'code'], 'text-size': 10, 'text-offset': [0, 1.1], 'text-font': ['Noto Sans Regular'], 'text-optional': true,
           'symbol-sort-key': ['-', 0, ['get', 'tier']] },
         minzoom: 4, paint: { 'text-color': '#cbd5e1', 'text-halo-color': '#0b1220', 'text-halo-width': 1.2 } });
       map.addLayer({ id: 'planes', type: 'symbol', source: 'planes',

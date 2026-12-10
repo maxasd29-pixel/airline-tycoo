@@ -83,7 +83,7 @@ npm run import:airports     # upload data/processed/airports.csv to Supabase (se
 | typescript, @types/* | ^5.6 | Types |
 | tsx | ^4.19 | Runs the TypeScript tests with Node's built-in test runner |
 
-Server side: PostgreSQL 15+ extensions `pg_trgm`, `pgcrypto`, and optionally `pg_cron` (all available on Supabase). Python 3.9+ standard library for the data scripts. Map tiles come from © CARTO / © OpenStreetMap contributors (attribution shown on the map) and the map label font from MapLibre's demo font server. If either is unreachable the game keeps working: only the background or labels disappear.
+Server side: PostgreSQL 15+ extensions `pg_trgm`, `pgcrypto`, and optionally `pg_cron` (all available on Supabase). Python 3.9+ standard library for the data scripts. The background map comes from OpenFreeMap (free, no API key; © OpenMapTiles, data © OpenStreetMap contributors, attribution shown on the map). If it is ever unreachable the game keeps working: only the background disappears.
 
 ## Configuration: what is public, what is secret
 
