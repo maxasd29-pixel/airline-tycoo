@@ -79,4 +79,4 @@ Social and bookkeeping: `world_activity`, `chat_messages`, `notifications`, `ach
 
 ## Not built yet (by design)
 
-Hub, base and gate mechanics, cabin classes, short-term leases, agreements between players, AI airlines, world events and weather. The tables for agreements, events and facilities exist so these can be added later without destructive migrations. The UI labels each one "Phase N – not built yet".
+Hub, base and gate mechanics, agreements between players, AI airlines, world events and weather. The tables for agreements, events and facilities exist so these can be added later without destructive migrations. The UI labels each one "Phase N – not built yet".

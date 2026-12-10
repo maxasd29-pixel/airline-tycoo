@@ -36,6 +36,17 @@ Flights in the air always land and pay out, even if nobody opens the game for we
 - **Reputation (0–100):** rises slowly with on-time deliveries, and falls with late deliveries and scheduled cancellations. It affects scheduled demand share and airport access.
 - **Levels:** XP = 10 per flight + passengers + cargo kg ÷ 200. Thresholds 300 / 1,500 / 6,000 / 20,000 / 60,000 / 160,000 / 400,000 / 1M / 2.5M. Levels gate aircraft (turboprops at L2–3, regional jets at L2–4, mainline narrowbodies at L4–6, widebodies at L6–9), airport tiers, and scheduled routes (L3).
 
+## Jobs
+
+Jobs only go to airports that at least one airline in the world has unlocked, and the Dispatch Center shows you only the ones heading to *your* airports (plus your own connecting passengers). New jobs appear every 30 game minutes (about 2.5 real minutes at 12×). Economy passengers wait 12–36 game hours, premium passengers 8–20, express cargo 6–12.
+
+## Cabins, interiors and ACMI (Phase 3)
+
+- **Cabin configuration** (Fleet → aircraft): split seats into economy, premium economy, business and first. Seats use space "units": 1, 1.3, 2.5 and 4.5 respectively, up to the type's maximum (`seats_max`). Business is available on regional jets and up, and first on widebodies only. Commuter aircraft and turboprops are economy-only. Changing the layout costs money (capital expenditure) and takes the aircraft out of service for 12–72 game hours.
+- **Premium passengers** fill a seat in their class or better. If none is free they fly in a lower cabin and pay only the economy fare. On scheduled routes, premium cabins capture premium demand (up to about 16 % of travellers between major airports) at 1.6×, 3× and 5× the economy fare.
+- **Interior upgrades:** Standard → Comfort → Premium. Each level adds +4 % passenger revenue, +8 % attractiveness against competitors on scheduled routes, and a little reputation per flight.
+- **ACMI wet lease:** rent a crewed aircraft for 3, 7, 14 or 30 game days, paid up front. Crew and maintenance are included, so flights only pay fuel, landing and handling. You can wet-lease types up to one company level above yours, and the aircraft is returned automatically at the end of the term (a route it flew is suspended so you can reassign it).
+
 ## Scheduled routes
 
 One aircraft flies A ↔ B continuously (optionally with a minimum interval between departures), selling tickets at your fare. Each departure's sales come from the pair's finite daily demand, split between every airline flying that pair by capacity, fare and reputation. If a departure would fall below your minimum load factor it's cancelled (with a small reputation hit). Six cancellations in a row suspend the route with a notification.

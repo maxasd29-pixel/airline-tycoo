@@ -14,7 +14,8 @@ const STATUS: [string, 'done' | 'partial' | 'todo', string][] = [
   ['Scheduled routes with offline catch-up and shared, competitive demand', 'done', 'Phase 3 (early)'],
   ['Basic maintenance checks, grounding, loans', 'done', 'Phase 3 (early)'],
   ['Route analysis & discovery, reports, rankings, chat, achievements (core set)', 'done', 'Phase 3-5 (early)'],
-  ['Hubs, maintenance bases, gates, cabin classes & reconfiguration', 'todo', 'Phase 3'],
+  ['Cabin classes & reconfiguration, interior upgrades, ACMI (wet) short-term leases', 'done', 'Phase 3'],
+  ['Hubs, maintenance bases, gates', 'todo', 'Phase 3'],
   ['Codeshares, alliances, trades between players, AI airlines', 'todo', 'Phase 4'],
   ['World events, weather, cargo contracts, livery designer', 'todo', 'Phase 5'],
 ];

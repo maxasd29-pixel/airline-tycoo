@@ -185,3 +185,64 @@ export function qualifiesForConsolidation(
   const kg = jobs.reduce((a, j) => a + (j.kind === 'cargo' ? j.weight_kg : 0), 0);
   return (seats > 0 && pax === seats) || (seats === 0 && kg >= cargoCap * 0.95);
 }
+
+/* ---------------------------------------------------------------- cabins (Phase 3)
+ * Mirrors the SQL rules in 20261210000100_phase3_cabins_acmi_jobs.sql. */
+export const PAX_CLASS_FACTOR: Record<string, number> = { economy: 1, premium_economy: 1.6, business: 3.0, first: 5.0 };
+
+export const CLASS_UNITS = { economy: 1, premium_economy: 1.3, business: 2.5, first: 4.5 } as const;
+
+export function cabinUnits(y: number, pe: number, j: number, f: number): number {
+  return y + 1.3 * pe + 2.5 * j + 4.5 * f;
+}
+
+export function allowedClasses(category: string): string[] {
+  if (category === 'widebody') return ['economy', 'premium_economy', 'business', 'first'];
+  if (category === 'narrowbody' || category === 'regional_jet') return ['economy', 'premium_economy', 'business'];
+  if (category === 'freighter') return [];
+  return ['economy'];
+}
+
+export function reconfigCostCents(
+  from: { y: number; pe: number; j: number; f: number },
+  to: { y: number; pe: number; j: number; f: number },
+  priceScale: number,
+): { cost: number; hours: number; changed: number } {
+  const changed = Math.abs(to.y - from.y) + Math.abs(to.pe - from.pe) + Math.abs(to.j - from.j) + Math.abs(to.f - from.f);
+  const cost = Math.round(
+    (Math.abs(to.y - from.y) * 80000 + Math.abs(to.pe - from.pe) * 250000 + Math.abs(to.j - from.j) * 900000 + Math.abs(to.f - from.f) * 2000000) *
+      (priceScale / 0.1),
+  );
+  return { cost, hours: Math.min(72, 12 + 0.2 * changed), changed };
+}
+
+export function interiorCostCents(seatsMax: number, current: number, target: number, priceScale: number): number {
+  return Math.round(seatsMax * 60000 * (target - current) * (1 + 0.5 * (target - 1)) * (priceScale / 0.1));
+}
+
+/**
+ * Which premium jobs get a seat in their class (or better)? Jobs that don't are
+ * "downgraded" and pay the economy fare. Same greedy order as the server.
+ */
+export function downgradedJobs(
+  jobs: { id: number; kind: string; pax_class: string | null; quantity: number; payout_cents: number }[],
+  seats: { pe: number; j: number; f: number },
+): Set<number> {
+  let sf = seats.f, sj = seats.j, spe = seats.pe;
+  const order: Record<string, number> = { first: 1, business: 2, premium_economy: 3 };
+  const down = new Set<number>();
+  const prem = jobs.filter((x) => x.kind === 'pax' && x.pax_class && x.pax_class !== 'economy')
+    .sort((a, b) => order[a.pax_class!] - order[b.pax_class!] || b.payout_cents - a.payout_cents);
+  for (const x of prem) {
+    let need = x.quantity;
+    if (x.pax_class === 'first' && sf >= need) { sf -= need; need = 0; }
+    else if (x.pax_class === 'business' && sj + sf >= need) { const t = Math.min(sj, need); sj -= t; need -= t; sf -= need; need = 0; }
+    else if (x.pax_class === 'premium_economy' && spe + sj + sf >= need) {
+      let t = Math.min(spe, need); spe -= t; need -= t;
+      t = Math.min(sj, need); sj -= t; need -= t;
+      sf -= need; need = 0;
+    }
+    if (need > 0) down.add(x.id);
+  }
+  return down;
+}

@@ -159,7 +159,7 @@ select test.ok(not game.complete_flight(test.get('flight')::uuid), 'second compl
 select test.ok((select count(*) from public.ledger_entries where ref_id = test.get('flight') and kind = 'revenue') <= 2
   and (select count(*) from public.ledger_entries where idempotency_key = 'flight:' || test.get('flight') || ':pax') <= 1, 'revenue posted at most once');
 select test.ok((select coalesce(sum(amount_cents), 0) from public.ledger_entries where ref_id = test.get('flight') and kind = 'revenue')
-  = (select coalesce(sum(paid_cents), 0) from public.jobs where flight_id is null and status = 'delivered' and id = any(test.get('load')::bigint[])),
+  = (select coalesce(sum(paid_cents), 0) from public.jobs where status = 'delivered' and id = any(test.get('load')::bigint[])),
   'revenue equals delivered job payouts');
 select test.ok((select location_airport_id from public.aircraft where id = test.get('ac1')::uuid) = test.get('dest')::bigint, 'aircraft is at the destination');
 select test.ok(not exists (select 1 from public.jobs where id = any(test.get('load')::bigint[]) and status not in ('delivered', 'held')), 'connecting jobs are held with their original destination');
@@ -210,6 +210,48 @@ select test.set('before', (select count(*)::text from public.flights where route
 select test.advance(3600);
 select game.cron_tick();
 select test.ok((select count(*) from public.flights where route_id = test.get('route')::uuid) > test.get('before')::int, 'operations resume after the player returns');
+
+-- 7b. jobs only to unlocked airports; cabins, interiors, ACMI ---------------------------
+select test.ok(not exists (select 1 from public.jobs j where j.world_id = test.get('world')::uuid and j.status = 'available'
+   and not exists (select 1 from public.airport_access x where x.world_id = j.world_id and x.airport_id = j.dest_id)),
+  'waiting jobs only go to airports someone has unlocked');
+select test.ok((select job_slot_game_minutes from public.world_settings where world_id = test.get('world')::uuid) = 30, 'jobs refresh every 30 game minutes');
+select test.set('rj', (game.add_aircraft(test.get('a_air')::uuid, 'e175', 'owned', 2020, 90, 1000, 800, test.get('gsp')::bigint,
+  game.now() - interval '1 minute', 'idle', 0)).id::text);
+select test.ok((select seats_y from public.aircraft where id = test.get('rj')::uuid) = 76, 'new aircraft start all-economy at reference seats');
+set role authenticated;
+select test.as_user('alice');
+select test.fails($$select public.reconfigure_cabin(test.get('a_air')::uuid, test.get('ac1')::uuid, 6, 0, 2, 0, gen_random_uuid())$$,
+  'class_not_available', 'commuter aircraft cannot get business class');
+select test.fails($$select public.reconfigure_cabin(test.get('a_air')::uuid, test.get('rj')::uuid, 80, 0, 8, 0, gen_random_uuid())$$,
+  'cabin_too_big', 'cabin cannot exceed the seat-unit limit');
+select test.ok((public.reconfigure_cabin(test.get('a_air')::uuid, test.get('rj')::uuid, 60, 0, 8, 0, gen_random_uuid())->>'cost_cents')::bigint > 0,
+  'E175 reconfigured to 8 business + 60 economy');
+reset role;
+select test.ok((select seats from public.aircraft where id = test.get('rj')::uuid) = 68
+  and (select status from public.aircraft where id = test.get('rj')::uuid) = 'maintenance', 'reconfiguration changes seats and takes downtime');
+set role authenticated;
+select test.as_user('alice');
+select test.fails($$select public.upgrade_interior(test.get('a_air')::uuid, test.get('rj')::uuid, 1, gen_random_uuid())$$, 'not_available', 'interior upgrade needs an idle aircraft');
+select test.fails($$select public.acmi_lease(test.get('a_air')::uuid, 'a20n', 3, test.get('gsp')::bigint, gen_random_uuid())$$,
+  'level_too_low', 'ACMI limited to one level above the airline');
+select test.set('acmi', (public.acmi_lease(test.get('a_air')::uuid, 'at76', 3, test.get('gsp')::bigint, gen_random_uuid())->>'aircraft_id'));
+select test.fails($$select public.reconfigure_cabin(test.get('a_air')::uuid, test.get('acmi')::uuid, 60, 0, 0, 0, gen_random_uuid())$$,
+  'not_allowed_on_acmi', 'wet-leased aircraft cannot be reconfigured');
+reset role;
+select test.advance(90 * 60);   -- ACMI delivery (6 game hours) and the cabin work (~17 game hours) finish
+select game.cron_tick();
+set role authenticated;
+select test.as_user('alice');
+select test.ok((public.upgrade_interior(test.get('a_air')::uuid, test.get('rj')::uuid, 2, gen_random_uuid())->>'cost_cents')::bigint > 0, 'interior upgraded to Premium');
+select test.set('acmi_flight', (public.dispatch_flight(test.get('a_air')::uuid, test.get('acmi')::uuid, test.get('dest')::bigint, '{}', gen_random_uuid())->>'flight_id'));
+reset role;
+select test.ok(not exists (select 1 from public.ledger_entries where ref_id = test.get('acmi_flight') and category in ('crew', 'maintenance_reserve')),
+  'ACMI flights pay no crew or maintenance (included in the lease)');
+select test.ok(exists (select 1 from public.ledger_entries where ref_id = test.get('acmi_flight') and category = 'fuel'), 'ACMI flights still pay fuel');
+select test.advance(7 * 3600);   -- 3 game days = 6 real hours at 12x
+select game.cron_tick();
+select test.ok((select status from public.aircraft where id = test.get('acmi')::uuid) = 'returned', 'ACMI aircraft returned automatically at the end of the term');
 
 -- 8. ledger reconciliation ----------------------------------------------------------
 select test.ok(not exists (

@@ -120,3 +120,20 @@ test('clock: game time comes from the server anchor, not the device clock', () =
   assert.equal(flightProgress(0, 100, 50), 0.5);
   assert.equal(flightProgress(0, 100, 500), 1);
 });
+
+import { cabinUnits, allowedClasses, downgradedJobs } from '../src/engine/flight';
+
+test('cabin rules: seat units, allowed classes, downgrades', () => {
+  assert.equal(cabinUnits(60, 0, 8, 0), 80);
+  assert.deepEqual(allowedClasses('commuter'), ['economy']);
+  assert.ok(allowedClasses('widebody').includes('first'));
+  const jobs = [
+    { id: 1, kind: 'pax', pax_class: 'business', quantity: 4, payout_cents: 900 },
+    { id: 2, kind: 'pax', pax_class: 'business', quantity: 6, payout_cents: 500 },
+    { id: 3, kind: 'pax', pax_class: 'premium_economy', quantity: 2, payout_cents: 300 },
+    { id: 4, kind: 'pax', pax_class: 'economy', quantity: 9, payout_cents: 100 },
+  ];
+  const down = downgradedJobs(jobs, { pe: 0, j: 8, f: 0 });
+  assert.deepEqual([...down].sort(), [2]);          // the 6-person group no longer fits in business
+  assert.equal(downgradedJobs(jobs, { pe: 0, j: 0, f: 0 }).size, 3); // economy-only aircraft: all premium pay economy fare
+});

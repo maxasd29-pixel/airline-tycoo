@@ -7,7 +7,7 @@ import { kg, money, num, uuid } from '../lib/format';
 import { aircraftValueCents, type AircraftModel } from '../engine/flight';
 import { gameTimeAt } from '../engine/clock';
 import { AircraftSide } from '../components/AircraftArt';
-import { Badge, Card, Empty, ErrorText, Modal, NotBuilt, useAsync } from '../components/ui';
+import { Badge, Card, Empty, ErrorText, Modal, useAsync } from '../components/ui';
 import type { Listing } from '../lib/types';
 
 interface Offer {
@@ -25,7 +25,8 @@ interface Offer {
 
 export default function Market() {
   const g = useGame();
-  const [tab, setTab] = useState<'used' | 'new'>('used');
+  const [tab, setTab] = useState<'used' | 'new' | 'acmi'>('used');
+  const [acmiModel, setAcmiModel] = useState<AircraftModel | null>(null);
   const [cat, setCat] = useState('');
   const [onlyUnlocked, setOnlyUnlocked] = useState(false);
   const [compare, setCompare] = useState<string[]>([]);
@@ -57,6 +58,7 @@ export default function Market() {
         <div className="row gap wrap">
           <button className={tab === 'used' ? 'primary small' : 'small'} onClick={() => setTab('used')}>Used & lease ({listings.data?.length ?? 0})</button>
           <button className={tab === 'new' ? 'primary small' : 'small'} onClick={() => setTab('new')}>New from manufacturer</button>
+          <button className={tab === 'acmi' ? 'primary small' : 'small'} onClick={() => setTab('acmi')}>Short-term (ACMI)</button>
           <select value={cat} onChange={(e) => setCat(e.target.value)}>
             <option value="">All categories</option>{Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
@@ -67,8 +69,15 @@ export default function Market() {
           Specifications are real-world reference values (rounded, labelled configuration). Prices, lease rates, maintenance costs and unlock levels are simulated
           for gameplay. Used listings are unique: the first airline to buy one gets it. {tab === 'used' ? 'The used market refreshes as listings sell or expire.' : ''}
         </p>
-        <NotBuilt phase={3}>Short-term (ACMI) leases, interior upgrades and cabin reconfiguration.</NotBuilt>
+        {tab === 'acmi' && (
+          <p className="small">
+            <strong>ACMI wet lease</strong> = Aircraft, Crew, Maintenance and Insurance. Rent a crewed aircraft for 3–30 game days, paid up front. Flights only pay fuel,
+            landing and handling, and the aircraft goes back automatically at the end. You may wet-lease types up to one company level above yours. A good way to try a type before buying.
+            Cabin layouts and interiors are changed from each aircraft's Fleet page.
+          </p>
+        )}
         <ErrorText error={listings.error} />
+        {tab === 'acmi' ? <AcmiGrid level={level} cat={cat} onPick={setAcmiModel} /> : <>
         {cmp.length > 1 && <CompareTable offers={cmp} />}
         <div className="market-grid">
           {shown.map((o) => {
@@ -101,8 +110,10 @@ export default function Market() {
           })}
         </div>
         {!shown.length && <Empty>Nothing matches. {tab === 'used' && 'New used listings appear regularly.'}</Empty>}
+        </>}
       </Card>
       {buying && <BuyModal offer={buying} onClose={() => setBuying(null)} />}
+      {acmiModel && <AcmiModal m={acmiModel} onClose={() => setAcmiModel(null)} />}
     </div>
   );
 }
@@ -165,6 +176,80 @@ function BuyModal({ offer, onClose }: { offer: Offer; onClose: () => void }) {
             </div>
           </div>
           <p className="fine">Need more capital? Loans are available on the Finance page.</p>
+          <ErrorText error={err} />
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function AcmiGrid({ level, cat, onPick }: { level: number; cat: string; onPick: (m: AircraftModel) => void }) {
+  const g = useGame();
+  const list = MODELS.filter((m) => m.unlock_level <= level + 1 && (!cat || m.category === cat)).sort((a, b) => a.unlock_level - b.unlock_level || a.seats - b.seats);
+  return (
+    <div className="market-grid">
+      {list.map((m) => (
+        <div key={m.id} className="listing">
+          <AircraftSide silhouette={m.silhouette} primary={g.airline?.color_primary} />
+          <div className="row between"><strong>{m.manufacturer} {m.model}</strong><Badge>{CATEGORY_LABEL[m.category]}</Badge></div>
+          <dl className="kv small">
+            <dt>Seats / cargo</dt><dd>{m.seats || '-'} / {kg(m.cargo_kg)}</dd>
+            <dt>Range / speed</dt><dd>{num(m.range_km)} km / {m.cruise_kmh} km/h</dd>
+            <dt>Unlock level</dt><dd>{m.unlock_level}{m.unlock_level > level ? ' (preview: one above yours)' : ''}</dd>
+          </dl>
+          <button className="primary small" onClick={() => onPick(m)}>Wet-lease…</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AcmiModal({ m, onClose }: { m: AircraftModel; onClose: () => void }) {
+  const g = useGame();
+  const [days, setDays] = useState(7);
+  const stations = [...g.myAccess].map((id) => airport(id)).filter((a) => a && a.cls >= m.runway_class);
+  const [where, setWhere] = useState<number | ''>(stations.find((s) => s!.id === g.airline?.hq_airport_id)?.id ?? stations[0]?.id ?? '');
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const quote = useAsync(async () => {
+    const { data, error } = await supabase.rpc('acmi_quote', { p_airline: g.airlineId, p_model: m.id, p_days: days });
+    if (error) throw error;
+    return data as any;
+  }, [m.id, days]);
+  const cash = Number(g.finances?.cash_cents ?? 0);
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r: any = await g.call('acmi_lease', { p_airline: g.airlineId, p_model: m.id, p_days: days, p_airport: where, p_request: uuid() });
+      setDone(`${r.registration} is on its way to ${airportLabel(Number(where))} (about 6 game hours) and is yours for ${days} game days.`);
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open onClose={onClose} title={`Wet-lease ${m.manufacturer} ${m.model}`}>
+      {done ? <><div className="ok">{done}</div><button onClick={onClose}>Close</button></> : (
+        <>
+          <label>Term
+            <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+              {[3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} game days ({(d * 1440 / g.settings.sim_speed / 60).toFixed(0)} real hours)</option>)}
+            </select>
+          </label>
+          <label>Deliver to (must handle compatibility class {m.runway_class})
+            <select value={where} onChange={(e) => setWhere(Number(e.target.value))}>
+              {stations.map((s) => <option key={s!.id} value={s!.id}>{s!.iata ?? s!.icao} · {s!.name}</option>)}
+            </select>
+          </label>
+          {!stations.length && <div className="error">None of your airports can handle this aircraft type yet.</div>}
+          <ErrorText error={quote.error} />
+          {quote.data && (
+            <p>
+              <strong>{money(quote.data.daily_cents)}</strong> per game day · <strong>{money(quote.data.total_cents)}</strong> total, paid now.
+              <br /><span className="fine">{quote.data.note}</span>
+            </p>
+          )}
+          <button className="primary" disabled={busy || !where || !quote.data?.allowed || cash < (quote.data?.total_cents ?? Infinity)} onClick={go}>
+            {!quote.data?.allowed ? `Needs company level ${m.unlock_level - 1}` : cash < (quote.data?.total_cents ?? 0) ? 'Not enough cash' : 'Wet-lease now'}
+          </button>
           <ErrorText error={err} />
         </>
       )}

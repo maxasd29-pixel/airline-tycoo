@@ -5,7 +5,8 @@ import { airportLabel } from '../lib/airports';
 import { CATEGORY_LABEL, model, modelName } from '../lib/models';
 import { kg, money, num, uuid } from '../lib/format';
 import { navigate } from '../lib/router';
-import { aircraftValueCents } from '../engine/flight';
+import { aircraftValueCents, allowedClasses, cabinUnits, interiorCostCents, reconfigCostCents } from '../engine/flight';
+import { INTERIOR_NAMES } from '../lib/types';
 import { formatDuration, gameTimeAt } from '../engine/clock';
 import { AircraftSide, AircraftTop } from '../components/AircraftArt';
 import { Badge, Bar, Card, Empty, ErrorText, useAsync } from '../components/ui';
@@ -77,9 +78,9 @@ function FleetList() {
                     <td>{fl ? `${airportLabel(fl.origin_id)} → ${airportLabel(fl.dest_id)}` : airportLabel(a.location_airport_id)}</td>
                     <td><Badge tone={a.status === 'flying' ? 'info' : a.status === 'idle' ? 'good' : 'warn'}>{a.status}</Badge></td>
                     <td>{a.route_id ? (() => { const r = g.routes.find((x) => x.id === a.route_id); return r ? `${airportLabel(r.origin_id)}-${airportLabel(r.dest_id)}` : 'route'; })() : '-'}</td>
-                    <td><Badge tone={mxp >= 1.2 ? 'bad' : mxp >= 0.8 ? 'warn' : 'muted'}>{mxp >= 1.2 ? 'GROUNDED' : `${Math.round(mxp * 100)}% of interval`}</Badge></td>
+                    <td>{a.ownership === 'acmi' ? <Badge tone="info">included (ACMI)</Badge> : <Badge tone={mxp >= 1.2 ? 'bad' : mxp >= 0.8 ? 'warn' : 'muted'}>{mxp >= 1.2 ? 'GROUNDED' : `${Math.round(mxp * 100)}% of interval`}</Badge>}</td>
                     <td className={f && f.lifetime_revenue_cents - f.lifetime_cost_cents < 0 ? 'neg' : 'pos'}>{f ? money(f.lifetime_revenue_cents - f.lifetime_cost_cents, { compact: true }) : '-'}</td>
-                    <td>{a.ownership}</td>
+                    <td>{a.ownership === 'acmi' ? 'ACMI (wet lease)' : a.ownership}</td>
                   </tr>
                 );
               })}
@@ -134,7 +135,8 @@ function AircraftDetail({ id }: { id: string }) {
             <dt>Configuration</dt><dd>{ac.seats} seats · {kg(ac.cargo_kg)} cargo · {m.reference_config}</dd>
             <dt>Built</dt><dd>{ac.built_year} · {num(ac.total_hours, 0)} flight hours · {num(ac.total_cycles)} cycles</dd>
             <dt>Condition</dt><dd>{Number(ac.condition_pct).toFixed(1)}%</dd>
-            <dt>Ownership</dt><dd>{ac.ownership}</dd>
+            <dt>Ownership</dt><dd>{ac.ownership === 'acmi' ? `ACMI wet lease · ends in ${formatDuration(Date.parse(ac.acmi_end_at ?? '') - now)}` : ac.ownership}</dd>
+            <dt>Interior</dt><dd>{INTERIOR_NAMES[ac.interior_level ?? 0]}</dd>
             <dt>Estimated market value</dt><dd>{money(value)} <span className="fine">(sale returns 90%)</span></dd>
             <dt>Lifetime revenue</dt><dd>{money(fin.data?.lifetime_revenue_cents)}</dd>
             <dt>Lifetime operating cost</dt><dd>{money(fin.data?.lifetime_cost_cents)}</dd>
@@ -162,14 +164,16 @@ function AircraftDetail({ id }: { id: string }) {
             p_livery: color ? { ...ac.livery, primary: color } : null }, () => { setNick(''); setReg(''); })}>Save identity</button>
           <h4>Disposal</h4>
           <button className="danger" disabled={busy || ac.status !== 'idle' || !!ac.route_id}
-            onClick={() => confirm(ac.ownership === 'leased' ? `Return ${ac.registration} to the lessor?` : `Sell ${ac.registration} for about ${money(value * 0.9)}?`) &&
+            onClick={() => confirm(ac.ownership === 'acmi' ? `Return ${ac.registration} early? The remaining ACMI days are not refunded.`
+              : ac.ownership === 'leased' ? `Return ${ac.registration} to the lessor?` : `Sell ${ac.registration} for about ${money(value * 0.9)}?`) &&
               run('sell_aircraft', { p_airline: g.airlineId, p_aircraft: ac.id, p_request: uuid() }, () => navigate(`/world/${g.worldId}/fleet`))}>
-            {ac.ownership === 'leased' ? 'Return leased aircraft' : 'Sell aircraft'}
+            {ac.ownership === 'acmi' ? 'Return ACMI aircraft early' : ac.ownership === 'leased' ? 'Return leased aircraft' : 'Sell aircraft'}
           </button>
           {ac.route_id && <p className="fine">Remove it from its scheduled route before selling.</p>}
           <ErrorText error={err} />
         </Card>
       </div>
+      <CabinCard id={ac.id} />
       <Card title="Recent flights">
         <table className="table compact">
           <thead><tr><th>Route</th><th>Type</th><th>Load</th><th>Status</th><th className="right">Distance</th></tr></thead>
@@ -178,7 +182,76 @@ function AircraftDetail({ id }: { id: string }) {
           ))}</tbody>
         </table>
       </Card>
-      <p className="fine">Aircraft transfers between bases and cabin reconfiguration are Phase 3 features (not built yet); reposition aircraft with an empty flight from Dispatch.</p>
+      <p className="fine">To move an aircraft to another base, fly it there empty from Dispatch (a repositioning flight).</p>
+    </div>
+  );
+}
+
+const CLASS_LABEL: Record<string, string> = { economy: 'Economy (Y)', premium_economy: 'Premium economy (PE)', business: 'Business (J)', first: 'First (F)' };
+
+function CabinCard({ id }: { id: string }) {
+  const g = useGame();
+  const now = useServerNow(5000);
+  const ac = g.myAircraft.find((a) => a.id === id)!;
+  const m = model(ac.model_id)!;
+  const [cab, setCab] = useState({ y: ac.seats_y, pe: ac.seats_pe, j: ac.seats_j, f: ac.seats_f });
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const allowed = allowedClasses(m.category);
+  const units = cabinUnits(cab.y, cab.pe, cab.j, cab.f);
+  const est = reconfigCostCents({ y: ac.seats_y, pe: ac.seats_pe, j: ac.seats_j, f: ac.seats_f }, cab, Number(g.settings.price_scale));
+  const ready = ac.status === 'idle' && Date.parse(ac.available_at) <= now;
+  const locked = ac.ownership === 'acmi';
+  const run = async (fn: string, args: Record<string, unknown>, msg: string) => {
+    setBusy(true); setErr(null); setOk(null);
+    try { await g.call(fn, args); setOk(msg); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  if (m.seats === 0) return <Card title="Cabin"><p className="muted small">Freighters have no passenger cabin.</p></Card>;
+  const field = (k: 'y' | 'pe' | 'j' | 'f', cls: string) => (
+    <label key={k}>{CLASS_LABEL[cls]}
+      <input type="number" min={0} value={cab[k]} disabled={!allowed.includes(cls) || locked}
+        onChange={(e) => setCab({ ...cab, [k]: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
+    </label>
+  );
+  const level = ac.interior_level ?? 0;
+  return (
+    <div className="grid2">
+      <Card title="Cabin configuration">
+        {locked ? <p className="muted small">Wet-leased (ACMI) aircraft keep the operator's cabin.</p> : (
+          <>
+            <div className="grid2">{field('y', 'economy')}{field('pe', 'premium_economy')}{field('j', 'business')}{field('f', 'first')}</div>
+            <div className="row between small"><span>Seat space used</span><span className={units > m.seats_max ? 'neg' : ''}>{units.toFixed(1)} / {m.seats_max} units</span></div>
+            <Bar value={units} max={m.seats_max} color={units > m.seats_max ? 'var(--bad)' : undefined} />
+            <p className="fine">
+              Economy seats use 1 unit, premium economy 1.3, business 2.5, first 4.5. Allowed on this type: {allowed.map((c) => CLASS_LABEL[c].split(' (')[0]).join(', ')}.
+              Premium cabins earn 1.6× / 3× / 5× the economy fare and capture premium travellers on scheduled routes (more of them between big airports).
+              Premium passengers without a seat in their class pay economy fare.
+            </p>
+            {est.changed > 0 && <p className="small">Cost {money(est.cost)} · aircraft out of service {Math.round(est.hours)} game hours.</p>}
+            <button className="primary" disabled={busy || !ready || est.changed === 0 || units > m.seats_max || cab.y + cab.pe + cab.j + cab.f < 1}
+              onClick={() => run('reconfigure_cabin', { p_airline: g.airlineId, p_aircraft: ac.id, p_y: cab.y, p_pe: cab.pe, p_j: cab.j, p_f: cab.f, p_request: uuid() }, 'Cabin work started.')}>
+              {ready ? 'Reconfigure cabin' : 'Aircraft must be idle on the ground'}
+            </button>
+          </>
+        )}
+      </Card>
+      <Card title="Interior">
+        <p className="small">Current: <strong>{INTERIOR_NAMES[level]}</strong></p>
+        <p className="fine">Better interiors pay +4% per level on passenger revenue, make your scheduled flights +8% per level more attractive against competitors, and slowly build reputation.</p>
+        {locked ? <p className="muted small">Not available on ACMI aircraft.</p> : (
+          <div className="row gap wrap">
+            {[1, 2].filter((l) => l > level).map((l) => (
+              <button key={l} disabled={busy || !ready} onClick={() => run('upgrade_interior', { p_airline: g.airlineId, p_aircraft: ac.id, p_level: l, p_request: uuid() }, `Interior upgrade to ${INTERIOR_NAMES[l]} started.`)}>
+                Upgrade to {INTERIOR_NAMES[l]} · {money(interiorCostCents(m.seats_max, level, l, Number(g.settings.price_scale)), { compact: true })} · {24 * (l - level)} game h
+              </button>
+            ))}
+            {level >= 2 && <span className="muted small">Top interior already installed.</span>}
+          </div>
+        )}
+        {ok && <div className="ok">{ok}</div>}
+        <ErrorText error={err} />
+      </Card>
     </div>
   );
 }

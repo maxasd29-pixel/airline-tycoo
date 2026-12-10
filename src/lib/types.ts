@@ -70,7 +70,7 @@ export interface Aircraft {
   model_id: string;
   registration: string;
   nickname: string | null;
-  ownership: 'owned' | 'leased';
+  ownership: 'owned' | 'leased' | 'acmi';
   status: 'delivery' | 'idle' | 'flying' | 'maintenance' | 'sold' | 'returned';
   location_airport_id: number | null;
   current_flight_id: string | null;
@@ -85,6 +85,13 @@ export interface Aircraft {
   livery: { primary?: string; secondary?: string; tail?: string };
   route_id: string | null;
   acquired_at: string;
+  seats_y: number;
+  seats_pe: number;
+  seats_j: number;
+  seats_f: number;
+  interior_level: number;
+  acmi_end_at: string | null;
+  acmi_daily_cents: number | null;
 }
 
 export interface Flight {
@@ -122,6 +129,8 @@ export interface Job {
   holder_airline_id: string | null;
   legs: number;
 }
+
+export const INTERIOR_NAMES = ['Standard', 'Comfort', 'Premium'];
 
 export interface Route {
   id: string;

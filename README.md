@@ -23,7 +23,8 @@ A persistent, multiplayer airline-management web game for a small private group 
 | Scheduled routes that fly automatically (also offline) with a shared, competitive market | ✅ Working (Phase 3, early) |
 | Maintenance checks & grounding, loans, route analysis & discovery, reports, rankings, chat, core achievements | ✅ Working (Phase 3–5, early) |
 | Co-operative mode (several accounts run one airline with permissions) | ✅ Working (basic) |
-| Hubs / maintenance bases / gates, cabin classes & reconfiguration, short-term leases | ⏳ Not built yet (Phase 3) |
+| Cabin classes & reconfiguration, interior upgrades, ACMI (wet) short-term leases | ✅ Working (Phase 3) |
+| Hubs / maintenance bases / gates | ⏳ Not built yet (Phase 3) |
 | Codeshares, alliances, trades between players, AI airlines | ⏳ Not built yet (Phase 4) |
 | World events, weather, cargo contracts, livery designer | ⏳ Not built yet (Phase 5) |
 

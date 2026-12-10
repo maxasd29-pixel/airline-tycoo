@@ -70,6 +70,7 @@ export default function WorldMap() {
       map.addSource('airports', { type: 'geojson', data: empty, cluster: true, clusterMaxZoom: 4, clusterRadius: 36 });
       map.addSource('airports-raw', { type: 'geojson', data: empty });
       map.addSource('airfields', { type: 'geojson', data: empty });
+      map.addSource('my-airports', { type: 'geojson', data: empty });
       map.addSource('routes', { type: 'geojson', data: empty });
       map.addSource('paths', { type: 'geojson', data: empty });
       map.addSource('planes', { type: 'geojson', data: empty });
@@ -101,6 +102,16 @@ export default function WorldMap() {
         layout: { 'text-field': ['get', 'code'], 'text-size': 10, 'text-offset': [0, 1.1], 'text-font': ['Noto Sans Regular'], 'text-optional': true,
           'symbol-sort-key': ['-', 0, ['get', 'tier']] },
         minzoom: 4, paint: { 'text-color': '#cbd5e1', 'text-halo-color': '#0b1220', 'text-halo-width': 1.2 } });
+      // Your unlocked airports: never clustered, always labelled, with a glow in your airline colour
+      map.addLayer({ id: 'my-ap-glow', type: 'circle', source: 'my-airports',
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 9, 7, 18], 'circle-color': ['get', 'color'], 'circle-opacity': 0.28, 'circle-blur': 0.6 } });
+      map.addLayer({ id: 'my-ap-points', type: 'circle', source: 'my-airports',
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 4.5, 7, 8], 'circle-color': ['get', 'color'],
+          'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['case', ['get', 'hq'], 3, 1.5] } });
+      map.addLayer({ id: 'my-ap-labels', type: 'symbol', source: 'my-airports',
+        layout: { 'text-field': ['case', ['get', 'hq'], ['concat', '★ ', ['get', 'code']], ['get', 'code']], 'text-size': 12,
+          'text-offset': [0, 1.3], 'text-font': ['Noto Sans Regular'], 'text-allow-overlap': true },
+        paint: { 'text-color': '#ffffff', 'text-halo-color': ['get', 'color'], 'text-halo-width': 1.6 } });
       map.addLayer({ id: 'planes', type: 'symbol', source: 'planes',
         layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 1, ['*', 0.28, ['get', 'scale']], 8, ['*', 0.6, ['get', 'scale']]],
           'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true },
@@ -122,9 +133,10 @@ export default function WorldMap() {
       const pick = (id: number) => { setSelAircraft(null); setSelRoute(null); setSelAirport(id); };
       map.on('click', 'ap-points', (e) => e.features?.[0] && pick(Number(e.features[0].properties!.id)));
       map.on('click', 'airfields', (e) => e.features?.[0] && pick(Number(e.features[0].properties!.id)));
+      map.on('click', 'my-ap-points', (e) => e.features?.[0] && pick(Number(e.features[0].properties!.id)));
       map.on('click', 'planes', (e) => { const f = e.features?.[0]; if (f) { setSelAirport(null); setSelRoute(null); setSelAircraft(String(f.properties!.aircraft)); } });
       map.on('click', 'routes', (e) => { const f = e.features?.[0]; if (f) { setSelAirport(null); setSelAircraft(null); setSelRoute(String(f.properties!.route)); } });
-      for (const l of ['ap-points', 'ap-clusters', 'planes', 'routes', 'airfields']) {
+      for (const l of ['ap-points', 'ap-clusters', 'planes', 'routes', 'airfields', 'my-ap-points']) {
         map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
         map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
       }
@@ -152,9 +164,11 @@ export default function WorldMap() {
       properties: { id: a.id, code: a.iata ?? a.icao ?? '', tier: a.tier, mine: g.myAccess.has(a.id), mycolor: color, tcolor: TIER_COLOR[a.tier],
         hq: a.id === g.airline?.hq_airport_id, comp: compCount.get(a.id) ?? 0, dw: tierConst.demandWeight(a.tier), cw: tierConst.demandWeight(a.tier) * (a.tier >= 4 ? 1.5 : 0.6) },
     }));
-    const fc = { type: 'FeatureCollection', features: feats } as GeoJSON.FeatureCollection;
-    (map.getSource('airports') as GeoJSONSource).setData(fc);
-    (map.getSource('airports-raw') as GeoJSONSource).setData(fc);
+    const others = { type: 'FeatureCollection', features: feats.filter((f) => !f.properties.mine) } as GeoJSON.FeatureCollection;
+    const mine = feats.filter((f) => f.properties.mine).map((f) => ({ ...f, properties: { ...f.properties, color } }));
+    (map.getSource('airports') as GeoJSONSource).setData(others);
+    (map.getSource('airports-raw') as GeoJSONSource).setData({ type: 'FeatureCollection', features: feats } as GeoJSON.FeatureCollection);
+    (map.getSource('my-airports') as GeoJSONSource).setData({ type: 'FeatureCollection', features: mine } as GeoJSON.FeatureCollection);
   }, [loaded, g.access, g.myAccess, g.airline]);
 
   // ---------- routes (all airlines - public information)
@@ -208,7 +222,7 @@ export default function WorldMap() {
     const map = mapRef.current;
     if (!loaded || !map) return;
     const vis = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    ['ap-points', 'ap-labels', 'ap-clusters', 'ap-cluster-count'].forEach((l) => vis(l, layers.airports));
+    ['ap-points', 'ap-labels', 'ap-clusters', 'ap-cluster-count', 'my-ap-glow', 'my-ap-points', 'my-ap-labels'].forEach((l) => vis(l, layers.airports));
     vis('airfields', layers.airfields);
     vis('routes', layers.routes);
     vis('paths', layers.flights);
