@@ -1,0 +1,3 @@
+b_row,b_iata,b_icao,b_name,issue,candidates,matched_via
+1247,HET,ZBHH,Hohhot Baita International Airport,coordinates differ by 46 km (File A position kept),525766,icao=icao_code
+2753,PUR,SLPR,Puerto Rico Airport,coordinates differ by 869 km (File A position kept),611685,icao=icao_code

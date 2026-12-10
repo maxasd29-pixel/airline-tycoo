@@ -1,0 +1,71 @@
+name: Test and deploy to GitHub Pages
+
+# Builds the static frontend and publishes it to GitHub Pages on every push to main.
+# This workflow NEVER touches the database: pushing code cannot erase saved games.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # No lockfile is committed initially; after your first local `npm install` you may
+      # commit package-lock.json and switch this to `npm ci` for fully pinned builds.
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Engine, parity and balance tests
+        run: npm test
+
+      - name: Type check
+        run: npm run typecheck
+        continue-on-error: true   # reported in the log; does not block a deploy
+
+      - name: Build
+        env:
+          # Repository Settings -> Secrets and variables -> Actions -> Variables tab.
+          # Both values are public by design (the publishable key is protected by row-level security).
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_BASE: /${{ github.event.repository.name }}/
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ]; then
+            echo "::warning::Repository variable VITE_SUPABASE_URL is not set - the site will show a configuration message."
+          fi
+          if [ -z "$VITE_SUPABASE_PUBLISHABLE_KEY" ] && [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::warning::Repository variable VITE_SUPABASE_PUBLISHABLE_KEY is not set - the site will show a configuration message."
+          fi
+          npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

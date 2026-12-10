@@ -1,0 +1,23 @@
+name: Database tests
+
+# Applies every migration (twice) to a throw-away local PostgreSQL 16 and runs the
+# multiplayer / persistence / economy scenarios in supabase/tests/game_tests.sql.
+# It never connects to your Supabase project.
+
+on:
+  push:
+    paths: ['supabase/**', 'data/processed/**', 'scripts/**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  db-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL server binaries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-16 >/dev/null
+      - name: Run database tests
+        run: PG_BIN=/usr/lib/postgresql/16/bin bash supabase/tests/run_db_tests.sh

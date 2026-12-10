@@ -1,0 +1,71 @@
+{
+  "inputs": {
+    "file_a": {
+      "path": "data/raw/airports.csv",
+      "rows": 86502,
+      "sha256": "f936b228812bb74ade92d0e07e9d1a2ebd45ace1840d366035c032eefc961801"
+    },
+    "file_b": {
+      "path": "data/raw/airports (1).csv",
+      "rows": 4031,
+      "sha256": "10f263514bffb9d0910cc074d6adb68f4965a1bf0a882463ca5e6c58cb77432c"
+    },
+    "runways": null
+  },
+  "file_a_types": {
+    "heliport": 23324,
+    "small_airport": 42812,
+    "closed": 13742,
+    "seaplane_base": 1281,
+    "medium_airport": 4108,
+    "balloonport": 62,
+    "large_airport": 1173
+  },
+  "excluded_from_game": {
+    "heliport": 23324,
+    "closed": 13742,
+    "balloonport": 62
+  },
+  "file_b_match_methods": {
+    "icao=icao_code": 3946,
+    "iata": 70,
+    "icao=ident": 4,
+    "icao=gps_code": 11
+  },
+  "file_b_matched": 4031,
+  "file_b_only_records": 0,
+  "ambiguous_or_flagged_matches": 2,
+  "duplicates_removed": 12,
+  "invalid_coordinates": [],
+  "airports_imported": 49362,
+  "network_airports": 4139,
+  "ga_tiles": 317,
+  "tiers_all": {
+    "1": 46061,
+    "2": 1856,
+    "3": 542,
+    "4": 790,
+    "5": 90,
+    "6": 23
+  },
+  "tiers_network": {
+    "1": 859,
+    "2": 1835,
+    "3": 542,
+    "4": 790,
+    "5": 90,
+    "6": 23
+  },
+  "runway_class_counts": {
+    "1": 42791,
+    "4": 1060,
+    "2": 3824,
+    "3": 293,
+    "0": 1281,
+    "5": 113
+  },
+  "runway_basis": {
+    "conservative gameplay rule (no runway data)": 49362
+  },
+  "warnings": []
+}

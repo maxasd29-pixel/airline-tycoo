@@ -1,0 +1,13 @@
+kept_id,kept_ident,removed_id,removed_ident,name,reason
+10075,33WA,353176,US-6621,Franz Ranch Airport,"same normalized name within 2 km, no conflicting codes"
+884,CEP4,14379,7S8,Ross International Airport,"same normalized name within 2 km, no conflicting codes"
+17071,D43,46305,90NY,Hopewell Airpark,"same normalized name within 2 km, no conflicting codes"
+327023,BR-0313,327024,SDQU,Fazenda Colorado,"same normalized name within 2 km, no conflicting codes"
+38158,SWXY,328809,BR-0340,Fazenda Vô Zeca Airport,"same normalized name within 2 km, no conflicting codes"
+40827,SK-343,353409,CO-0068,San Martín Airport,"same normalized name within 2 km, no conflicting codes"
+321603,ES-0205,534122,ES-0347,Castejón de Sos field,"same normalized name within 2 km, no conflicting codes"
+17757,IA80,46309,IA8,Dyersville Area Airport,"same normalized name within 2 km, no conflicting codes"
+40950,SK-206,41065,SK-205,San Pablo Airport,"same normalized name within 2 km, no conflicting codes"
+610224,TR-0326,610589,TR-0345,Private Airfield,"same normalized name within 2 km, no conflicting codes"
+610227,TR-0329,610228,TR-0330,Private Airfield,"same normalized name within 2 km, no conflicting codes"
+27726,YLKE,38428,YLET,Lakes Entrance Airport,"same normalized name within 2 km, no conflicting codes"
